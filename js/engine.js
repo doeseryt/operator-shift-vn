@@ -2,21 +2,21 @@
 
 (function () {
   const DATA = window.STORY_DATA;
-  const ASSET_VER = "25";
+  const ASSET_VER = "26";
   const SAVE_KEY = "operator_vn_autosave_v3";
   const ENDINGS_KEY = "operator_vn_endings_v1";
   const SEEN_KEY = "operator_vn_seen_v1";
   const SETTINGS_KEY = "operator_vn_settings_v1";
 
   const NPC_META = {
-    kampo: { name: "Кампо", img: `assets/chars/kampo.png?v=${ASSET_VER}` },
-    seryi: { name: "Серый", img: `assets/chars/seryi.png?v=${ASSET_VER}` },
-    filin: { name: "Филин", img: `assets/chars/filin.png?v=${ASSET_VER}` },
-    fara: { name: "Фара", img: `assets/chars/fara.png?v=${ASSET_VER}` },
-    tom: { name: "Незнакомец", img: `assets/chars/tom.png?v=${ASSET_VER}` },
-    tom_cold: { name: "Незнакомец", img: `assets/chars/tom_cold.png?v=${ASSET_VER}` },
-    pelei: { name: "Бледный парень", img: `assets/chars/pelei.png?v=${ASSET_VER}` },
-    lieutenant: { name: "Лейтенант", img: `assets/chars/lieutenant.png?v=${ASSET_VER}` },
+    kampo: { name: "Кампо", nameEn: "Kampo", img: `assets/chars/kampo.png?v=${ASSET_VER}` },
+    seryi: { name: "Серый", nameEn: "Seryi", img: `assets/chars/seryi.png?v=${ASSET_VER}` },
+    filin: { name: "Филин", nameEn: "Filin", img: `assets/chars/filin.png?v=${ASSET_VER}` },
+    fara: { name: "Фара", nameEn: "Fara", img: `assets/chars/fara.png?v=${ASSET_VER}` },
+    tom: { name: "Незнакомец", nameEn: "Stranger", img: `assets/chars/tom.png?v=${ASSET_VER}` },
+    tom_cold: { name: "Незнакомец", nameEn: "Stranger", img: `assets/chars/tom_cold.png?v=${ASSET_VER}` },
+    pelei: { name: "Бледный парень", nameEn: "Pale Guy", img: `assets/chars/pelei.png?v=${ASSET_VER}` },
+    lieutenant: { name: "Лейтенант", nameEn: "Lieutenant", img: `assets/chars/lieutenant.png?v=${ASSET_VER}` },
   };
 
   const BG_FALLBACKS = {
@@ -65,7 +65,8 @@
 
   let unlockedEndings = {};
   let seenNodes = new Set();
-  let settings = { bgmVol: 0.65, sfxVol: 0.80, textSpeed: "normal" };
+  const browserPrefersRu = ((navigator.language || "").toLowerCase().startsWith("ru"));
+  let settings = { bgmVol: 0.65, sfxVol: 0.80, textSpeed: "normal", lang: browserPrefersRu ? "ru" : "en" };
   try {
     unlockedEndings = JSON.parse(localStorage.getItem(ENDINGS_KEY) || "{}");
     seenNodes = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"));
@@ -73,7 +74,23 @@
     if (typeof sv.bgmVol === "number") settings.bgmVol = sv.bgmVol;
     if (typeof sv.sfxVol === "number") settings.sfxVol = sv.sfxVol;
     if (sv.textSpeed) settings.textSpeed = sv.textSpeed;
+    if (sv.lang === "en" || sv.lang === "ru") settings.lang = sv.lang;
   } catch (_) {}
+
+  function isEn() {
+    return settings.lang === "en";
+  }
+
+  function L(ruStr, enStr) {
+    return settings.lang === "en" ? enStr : ruStr;
+  }
+
+  function getPlayerCallsign() {
+    if (!state || !state.name || state.name === "Оператор" || state.name === "Operator") {
+      return isEn() ? "Operator" : "Оператор";
+    }
+    return state.name;
+  }
 
   window.SFX.setVolumes(settings.bgmVol, settings.sfxVol);
 
@@ -123,6 +140,8 @@
 
   const btnLookSelf = document.getElementById("btn-look-self");
   const btnShootSelf = document.getElementById("btn-shoot-self");
+  const btnHudLang = document.getElementById("btn-hud-lang");
+  const btnTitleLang = document.getElementById("btn-title-lang");
   const btnHudLog = document.getElementById("btn-hud-log");
   const btnHudMenu = document.getElementById("btn-hud-menu");
 
@@ -174,40 +193,40 @@
     return isSlotTom && isSpkTom;
   }
 
-  // Fallback-only emotion inference on current spoken line (normalized ё -> е, no node-wide slice, no calm false positives)
+  // Fallback-only emotion inference on current spoken line (bilingual RU + EN, no calm false positives)
   function resolveEmotionImg(charKey, rawChunk) {
     const t = (rawChunk || "").toLowerCase().replace(/ё/g, "е");
     let cand = "";
 
     if (charKey === "pelei") {
-      if (/(слез|плач|рыда|умоля|всхлип|ради бога|пощад)/.test(t)) cand = "pelei_tears";
-      else if (/(убили|боюсь|страш|тряс|помоги|умр|мины|гранат|окруж|собаки)/.test(t)) cand = "pelei_panic";
-      else if (/(выбрал|улыб|спасиб|передохн|рад слышать)/.test(t)) cand = "pelei_relief";
+      if (/(слез|плач|рыда|умоля|всхлип|ради бога|пощад|tears|sob|weep|beg|for god's sake|mercy)/.test(t)) cand = "pelei_tears";
+      else if (/(убили|боюсь|страш|тряс|помоги|умр|мины|гранат|окруж|собаки|killed|scared|afraid|trembl|help me|die|mines|grenade|surround|dogs)/.test(t)) cand = "pelei_panic";
+      else if (/(выбрал|улыб|спасиб|передохн|рад слышать|made it out|smil|thank|catch our breath|glad to hear)/.test(t)) cand = "pelei_relief";
     } else if (charKey === "kampo") {
-      if (/(ха-ха|хохоч|разделоч|ирони|безум|скальпел|солень)/.test(t)) cand = "kampo_manic";
-      else if (/(злит|раздраж|дурак|идиот|сорв|угрож|жалк)/.test(t)) cand = "kampo_angry";
-      else if (/(серьез|сухо|холодн|осмотр|швы|диагноз)/.test(t)) cand = "kampo_cold";
+      if (/(ха-ха|хохоч|разделоч|ирони|безум|скальпел|солень|ha-ha|chuckle|butcher|ironic|scalpel|pickled)/.test(t)) cand = "kampo_manic";
+      else if (/(злит|раздраж|дурак|идиот|сорв|угрож|жалк|idiot|fool|pathetic|threaten|snap)/.test(t)) cand = "kampo_angry";
+      else if (/(серьез|сухо|холодн|осмотр|швы|диагноз|coldly|dryly|stitches|diagnosis|examine)/.test(t)) cand = "kampo_cold";
     } else if (charKey === "tom" || charKey === "tom_cold") {
-      if (/(заткни|мраз|твар|предал|сученыш|убью|сдох|ненавиж|издеваеш)/.test(t)) cand = "tom_rage";
-      else if (/(мари|не сберег|скуча|груст|прости, парень)/.test(t)) cand = "tom_sad";
-      else if (/(усмех|ухмыл|попалс|хитр|капитулянт)/.test(t)) cand = "tom_smirk";
+      if (/(заткни|мраз|твар|предал|сученыш|убью|сдох|ненавиж|издеваеш|shut up|scum|bastard|betray|kill you|mocking me|fucking)/.test(t)) cand = "tom_rage";
+      else if (/(мари|не сберег|скуча|груст|прости, парень|mari\b|couldn't save|miss her|sorry, kid)/.test(t)) cand = "tom_sad";
+      else if (/(усмех|ухмыл|попалс|хитр|капитулянт|smirk|grin|gotcha|clever|surrender)/.test(t)) cand = "tom_smirk";
       else if (charKey === "tom_cold") return NPC_META.tom_cold.img;
     } else if (charKey === "seryi") {
-      if (/(ложись|бегом|в укрыт|воздух!|тревог)/.test(t)) cand = "seryi_shout";
-      else if (/(ха-ха|ржет|хохоч|скалит|шутк|байк)/.test(t)) cand = "seryi_laugh";
-      else if (/(нахмур|мрачн|двухсот|потер|карател|грязь не подписывал|удавка)/.test(t)) cand = "seryi_grim";
+      if (/(ложись|бегом|в укрыт|воздух!|тревог|get down|take cover|incoming|move it!)/.test(t)) cand = "seryi_shout";
+      else if (/(ха-ха|ржет|хохоч|скалит|шутк|байк|laughs|barks a laugh|grins|ha-ha)/.test(t)) cand = "seryi_laugh";
+      else if (/(нахмур|мрачн|двухсот|потер|карател|грязь не подписывал|удавка|frowns|grim|body bag|kia|noose|didn't sign up)/.test(t)) cand = "seryi_grim";
     } else if (charKey === "fara") {
-      if (/(осколк|ранен|не успеваю|ногу свело|я бы там остался|убьет)/.test(t)) cand = "fara_terror";
-      else if (/(вздрог|испуг|шарах|дрож)/.test(t)) cand = "fara_shock";
-      else if (/(улыб|невест|девчонк|домой верн)/.test(t)) cand = "fara_smile";
+      if (/(осколк|ранен|не успеваю|ногу свело|я бы там остался|убьет|shrapnel|wounded|won't make it|cramped|kill us)/.test(t)) cand = "fara_terror";
+      else if (/(вздрог|испуг|шарах|дрож|flinch|startl|shiver)/.test(t)) cand = "fara_shock";
+      else if (/(улыб|невест|девчонк|домой верн|smil|fiancee|girl back home|get home)/.test(t)) cand = "fara_smile";
     } else if (charKey === "filin") {
-      if (/(зацепило|взрыв|гранат|шарах|осек)/.test(t)) cand = "filin_shock";
-      else if (/(усмех|уголк|хмык)/.test(t)) cand = "filin_smirk";
-      else if (/(тише|враг|засад|прищур|сбежались)/.test(t)) cand = "filin_tense";
+      if (/(зацепило|взрыв|гранат|шарах|осек|hit!|blast|grenade|flinch)/.test(t)) cand = "filin_shock";
+      else if (/(усмех|уголк|хмык|smirk|snort|half-smile)/.test(t)) cand = "filin_smirk";
+      else if (/(тише|враг|засад|прищур|сбежались|quiet|ambush|squint|enemy)/.test(t)) cand = "filin_tense";
     } else if (charKey === "lieutenant") {
-      if (/(расстрел|трибунал|казн|предател|огонь!|выполнять!|отставить панику)/.test(t)) cand = "lieutenant_shout";
-      else if (/(усмех|ухмыл|похваль)/.test(t)) cand = "lieutenant_smirk";
-      else if (/(отрезал|снабжен|устал|потер|вздыха|не спал)/.test(t)) cand = "lieutenant_tired";
+      if (/(расстрел|трибунал|казн|предател|огонь!|выполнять!|отставить панику|firing squad|court-martial|traitor|fire!|carry it out|belay that)/.test(t)) cand = "lieutenant_shout";
+      else if (/(усмех|ухмыл|похваль|smirk|commend)/.test(t)) cand = "lieutenant_smirk";
+      else if (/(отрезал|снабжен|устал|потер|вздыха|не спал|sighs|exhausted|supplies|haven't slept)/.test(t)) cand = "lieutenant_tired";
     }
 
     if (cand && INSTALLED_EMOTIONS.has(cand)) {
@@ -446,7 +465,7 @@
     if (shiftBannerTimer2) clearTimeout(shiftBannerTimer2);
     flushPendingShiftRender();
 
-    elShiftTitle.textContent = `СМЕНА ${shiftNum}`;
+    elShiftTitle.textContent = isEn() ? `SHIFT ${shiftNum}` : `СМЕНА ${shiftNum}`;
     elShiftSub.textContent = subtitle || "";
     elApp.classList.add("shift-blackout");
     elShiftCard.classList.remove("hidden", "fade-out");
@@ -560,20 +579,29 @@
     });
   }
 
-  // Section 2 & 3.1: Unified Display Names (pre-intro Незнакомец / Бледный парень + phone/radio/recorder labels)
+  // Section 2 & 3.1: Unified Display Names (bilingual RU + EN)
   function getCharDisplayName(charKey) {
     if (!charKey) return "";
-    if (charKey === "gg") return state ? state.name : "Оператор";
-    if (charKey === "hq_radio") return "Голос в рации";
-    if (charKey === "tom_phone") return state && state.knownTomName ? "Том (в трубке)" : "Голос в трубке";
-    if (charKey === "tom_recorder") return state && state.knownTomName ? "Том (запись)" : "Голос на записи";
+    if (charKey === "gg") return getPlayerCallsign();
+    if (charKey === "hq_radio") return L("Голос в рации", "Voice on Radio");
+    if (charKey === "tom_phone") {
+      return state && state.knownTomName
+        ? L("Том (в трубке)", "Tom (on phone)")
+        : L("Голос в трубке", "Voice on Phone");
+    }
+    if (charKey === "tom_recorder") {
+      return state && state.knownTomName
+        ? L("Том (запись)", "Tom (recording)")
+        : L("Голос на записи", "Voice on Tape");
+    }
     if (charKey === "tom" || charKey.startsWith("tom_")) {
-      return state && state.knownTomName ? "Том" : "Незнакомец";
+      return state && state.knownTomName ? L("Том", "Tom") : L("Незнакомец", "Stranger");
     }
     if (charKey === "pelei" || charKey.startsWith("pelei_")) {
-      return state && state.knownPeleiName ? "Пелей" : "Бледный парень";
+      return state && state.knownPeleiName ? L("Пелей", "Pelei") : L("Бледный парень", "Pale Guy");
     }
-    return NPC_META[charKey] ? NPC_META[charKey].name : "";
+    if (!NPC_META[charKey]) return "";
+    return isEn() ? NPC_META[charKey].nameEn : NPC_META[charKey].name;
   }
 
   // Section 1: Explicit emotion priority + speaker-only fallback + narrator emotion persistence + synced img.alt!
@@ -720,11 +748,17 @@
     if (state.deaths === 0) {
       btnShootSelf.disabled = true;
       btnShootSelf.classList.add("pre-loop");
-      btnShootSelf.title = "До первой пережитой смерти мысль выстрелить в себя кажется дикой";
+      btnShootSelf.title = L(
+        "До первой пережитой смерти мысль выстрелить в себя кажется дикой",
+        "Before experiencing death at least once, shooting yourself feels unthinkable"
+      );
     } else {
       btnShootSelf.disabled = false;
       btnShootSelf.classList.remove("pre-loop");
-      btnShootSelf.title = "Оборвать безнадёжную смену выстрелом (удар по рассудку, возврат в петлю)";
+      btnShootSelf.title = L(
+        "Оборвать безнадёжную смену выстрелом (удар по рассудку, возврат в петлю)",
+        "Abort a hopeless shift with one shot (sanity hit, resets to checkpoint)"
+      );
     }
   }
 
@@ -736,9 +770,12 @@
     const items = [
       {
         key: "bandage",
-        title: "Армейский бинт",
+        title: L("Армейский бинт", "Field Bandage"),
         count: state.bandage,
-        effect: "Восстанавливает +0.5 здоровья и стягивает свежие раны.",
+        effect: L(
+          "Восстанавливает +0.5 здоровья и стягивает свежие раны.",
+          "Restores +0.5 health and binds fresh bleeding wounds."
+        ),
         canUse: state.bandage > 0 && state.hp < 0.5,
         onUse: () => {
           state.bandage -= 1;
@@ -748,9 +785,12 @@
       },
       {
         key: "sedative",
-        title: "Успокоительное",
+        title: L("Успокоительное", "Sedative"),
         count: state.sedative,
-        effect: "Снижает следующий удар по рассудку в 2 раза. (Частый приём вызывает зависимость).",
+        effect: L(
+          "Снижает следующий удар по рассудку в 2 раза. (Частый приём вызывает зависимость).",
+          "Halves the next sanity hit. (Frequent use causes addiction)."
+        ),
         canUse: state.sedative > 0 && !state.mentalShield,
         onUse: () => {
           state.sedative -= 1;
@@ -762,9 +802,12 @@
       },
       {
         key: "painkiller",
-        title: "Обезболивающее",
+        title: L("Обезболивающее", "Painkiller"),
         count: state.painkiller,
-        effect: "Вдвое гасит урон от ранений и шок рассудка при следующем возврате из смерти.",
+        effect: L(
+          "Вдвое гасит урон от ранений и шок рассудка при следующем возврате из смерти.",
+          "Halves wound damage and sanity shock upon your next Return by Death."
+        ),
         canUse: state.painkiller > 0 && !state.painShield,
         onUse: () => {
           state.painkiller -= 1;
@@ -779,16 +822,17 @@
     items.forEach((it) => {
       const row = document.createElement("div");
       row.className = "inv-item-card" + (it.count <= 0 ? " empty" : "");
+      const unitLbl = L("шт.", "pcs.");
       row.innerHTML = `
         <div>
-          <div class="inv-item-title">${it.title} — <span>${it.count} шт.</span></div>
+          <div class="inv-item-title">${it.title} — <span>${it.count} ${unitLbl}</span></div>
           <div class="inv-item-effect">${it.effect}</div>
         </div>
       `;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "inv-use-btn";
-      btn.textContent = "Использовать";
+      btn.textContent = L("Использовать", "Use");
       btn.disabled = !it.canUse;
       btn.onclick = () => {
         if (!it.canUse) return;
@@ -826,42 +870,76 @@
       ggImg.src = `assets/chars/gg_stages/gg_${stgStr}.jpg`;
     }
 
-    document.getElementById("self-callsign").textContent = state.name;
-    document.getElementById("self-shift-meta").textContent = `Смена ${state.shift} · Смертей: ${state.deaths}`;
+    document.getElementById("self-callsign").textContent = getPlayerCallsign();
+    document.getElementById("self-shift-meta").textContent = isEn()
+      ? `Shift ${state.shift} · Deaths: ${state.deaths}`
+      : `Смена ${state.shift} · Смертей: ${state.deaths}`;
 
     const lines = [];
     if (state.ptsd) {
-      lines.push("С прежней кривой полуулыбки всё стёрто подчистую: из мутного стекла прямо в упор смотрит неподвижное лицо с потухшим, абсолютно пустым взглядом.");
+      lines.push(L(
+        "С прежней кривой полуулыбки всё стёрто подчистую: из мутного стекла прямо в упор смотрит неподвижное лицо с потухшим, абсолютно пустым взглядом.",
+        "Every trace of that old wry half-smile has been wiped clean: a motionless face stares straight back out of the murky glass with extinguished, utterly hollow eyes."
+      ));
     } else if (stg <= 2) {
-      lines.push("Из тусклого стекла на меня ещё смотрит моё прежнее, спокойное лицо — уставшее с дороги, но живое.");
+      lines.push(L(
+        "Из тусклого стекла на меня ещё смотрит моё прежнее, спокойное лицо — уставшее с дороги, но живое.",
+        "My old, steady face still looks back from the dim glass — road-weary, yet alive."
+      ));
     } else if (stg <= 5) {
-      lines.push("На висках пробилась ранняя седина, под глазами легли свинцовые тени. Собственный взгляд невольно уходит в сторону.");
+      lines.push(L(
+        "На висках пробилась ранняя седина, под глазами легли свинцовые тени. Собственный взгляд невольно уходит в сторону.",
+        "Premature grey streaks my temples, and leaden shadows sag beneath my eyes. My own gaze instinctively drifts away."
+      ));
     } else {
-      lines.push("Чужое, высушенное лицо смотрит прямо в упор, не мигая. Седины в волосах всё больше.");
+      lines.push(L(
+        "Чужое, высушенное лицо смотрит прямо в упор, не мигая. Седины в волосах всё больше.",
+        "A stranger's gaunt, hollowed-out face stares straight through me without blinking. More of my hair has turned ash-white."
+      ));
     }
 
     if (state.hp <= -2.5) {
-      lines.push("Едва держусь на ногах — под бушлатом липко от крови, каждый вдох режет рёбра.");
+      lines.push(L(
+        "Едва держусь на ногах — под бушлатом липко от крови, каждый вдох режет рёбра.",
+        "Barely standing — my shirt is sticky with blood under the field coat, and every breath slices through my ribs."
+      ));
     } else if (state.hp < 0) {
-      lines.push("Ноют ссадины и раны, пальцы мелко дрожат.");
+      lines.push(L(
+        "Ноют ссадины и раны, пальцы мелко дрожат.",
+        "Bruises and cuts throb dully; my fingers tremble."
+      ));
     } else {
-      lines.push("Крови нет, руки целы.");
+      lines.push(L(
+        "Крови нет, руки целы.",
+        "No fresh blood. Hands intact."
+      ));
     }
 
     if (state.sadism) {
-      lines.push("К чужой боли и хрипам внутри больше не осталось ни жалости, ни тошноты — только ледяное, глухое безразличие.");
+      lines.push(L(
+        "К чужой боли и хрипам внутри больше не осталось ни жалости, ни тошноты — только ледяное, глухое безразличие.",
+        "Other people's pain and dying rattles no longer stir pity or nausea inside me — only cold, deadened indifference."
+      ));
     } else if (san <= 25) {
-      lines.push("В ушах стоит тонкий металлический звон, чужие глаза расплываются чёрной рябью.");
+      lines.push(L(
+        "В ушах стоит тонкий металлический звон, чужие глаза расплываются чёрной рябью.",
+        "A thin metallic ringing fills my ears, and everyone else's eyes blur into jagged black static."
+      ));
     } else if (san <= 50) {
-      lines.push("Мысли вязнут, внутри ворочается глухая тревога.");
+      lines.push(L(
+        "Мысли вязнут, внутри ворочается глухая тревога.",
+        "My thoughts drag through mire; a dull dread coils in my chest."
+      ));
     }
 
     document.getElementById("self-desc").textContent = lines.join(" ");
 
-    // Diegetic hint about «Застрелиться» after first loop death (Block 1.6)
     const elHint = document.getElementById("self-loop-hint");
     if (state.deaths >= 1) {
-      elHint.textContent = "Холодная тяжесть ствола напоминает: один выстрел позволяет оборвать безнадёжную смену и откатиться к началу петли — ценой удара по рассудку и новой смерти в памяти.";
+      elHint.textContent = L(
+        "Холодная тяжесть ствола напоминает: один выстрел позволяет оборвать безнадёжную смену и откатиться к началу петли — ценой удара по рассудку и новой смерти в памяти.",
+        "The cold weight in my holster is a constant reminder: one bullet can sever a hopeless shift and throw me back to the checkpoint — at the cost of shattered sanity and another death etched into memory."
+      );
       elHint.classList.remove("hidden");
     } else {
       elHint.classList.add("hidden");
@@ -869,11 +947,11 @@
 
     const traumasEl = document.getElementById("self-traumas");
     traumasEl.innerHTML = "";
-    if (state.ptsd) traumasEl.innerHTML += `<span class="t-tag">ПТСР (Пустой взгляд)</span>`;
-    if (state.addicted) traumasEl.innerHTML += `<span class="t-tag">Ломка / Зависимость</span>`;
-    if (state.sadism) traumasEl.innerHTML += `<span class="t-tag">Очерствение / Садизм</span>`;
-    if (state.mentalShield) traumasEl.innerHTML += `<span class="t-tag shield">Действует успокоительное</span>`;
-    if (state.painShield) traumasEl.innerHTML += `<span class="t-tag shield">Действует обезболивающее</span>`;
+    if (state.ptsd) traumasEl.innerHTML += `<span class="t-tag">${L("ПТСР (Пустой взгляд)", "PTSD (Hollow Gaze)")}</span>`;
+    if (state.addicted) traumasEl.innerHTML += `<span class="t-tag">${L("Ломка / Зависимость", "Withdrawal / Addiction")}</span>`;
+    if (state.sadism) traumasEl.innerHTML += `<span class="t-tag">${L("Очерствение / Садизм", "Callousness / Sadism")}</span>`;
+    if (state.mentalShield) traumasEl.innerHTML += `<span class="t-tag shield">${L("Действует успокоительное", "Sedative Active")}</span>`;
+    if (state.painShield) traumasEl.innerHTML += `<span class="t-tag shield">${L("Действует обезболивающее", "Painkiller Active")}</span>`;
 
     renderInventoryCards();
   }
@@ -999,33 +1077,66 @@
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   }
 
-  // Block 4.3: Dynamic Phantom Trauma & Death-Count Awakening for 474f1cd1757fee6d and ALL [ХАБ ПЕТЛИ] nodes
+  // Block 4.3: Dynamic Phantom Trauma & Death-Count Awakening (Bilingual RU + EN)
   function getPhantomTraumaText(cause) {
     switch (cause) {
       case "burn":
-        return "Кожу на икрах, предплечьях и скулах всё ещё невыносимо печёт фантомным жаром: я судорожно хлопаю себя ладонями по целым коленям и запястьям, не веря, что кости на месте, а к горлу подкатывает сухая тошнота от чудящегося запаха собственной палёной плоти и гари.";
+        return L(
+          "Кожу на икрах, предплечьях и скулах всё ещё невыносимо печёт фантомным жаром: я судорожно хлопаю себя ладонями по целым коленям и запястьям, не веря, что кости на месте, а к горлу подкатывает сухая тошнота от чудящегося запаха собственной палёной плоти и гари.",
+          "My calves, forearms, and cheekbones still sear with unbearable phantom heat: I frantically slap my intact knees and wrists, unable to believe the bone is whole, dry nausea rising in my throat from the phantom stench of my own charred flesh."
+        );
       case "explosion":
-        return "Грудную клетку выгибает фантомной ударной волной — я лихорадочно, вслепую шарю трясущимися пальцами по животу, паху и рёбрам, проверяя, не вывалилось ли нутро наружу, пока в ушах медленно оседает тонкий осколочный звон.";
+        return L(
+          "Грудную клетку выгибает фантомной ударной волной — я лихорадочно, вслепую шарю трясущимися пальцами по животу, паху и рёбрам, проверяя, не вывалилось ли нутро наружу, пока в ушах медленно оседает тонкий осколочный звон.",
+          "A phantom blast wave arches my ribcage — my shaking fingers grope blindly across my stomach, groin, and ribs, checking whether my insides are spilled open as a thin shrapnel whine slowly fades in my ears."
+        );
       case "blade_throat":
-        return "Обе ладони судорожно впиваются в собственное горло, ожидая нащупать скользкую горячую щель под кадыком, — но кожа сухая и целая, только ледяной липкий пот ручьями течёт за воротник.";
+        return L(
+          "Обе ладони судорожно впиваются в собственное горло, ожидая нащупать скользкую горячую щель под кадыком, — но кожа сухая и целая, только ледяной липкий пот ручьями течёт за воротник.",
+          "Both hands clutch convulsively at my own throat, expecting to find a slick hot gash beneath my Adam's apple — yet the skin is dry and unbroken, only icy sweat trickling down inside my collar."
+        );
       case "axe":
-        return "Шею и лобную кость сводит резкой судорогой: пальцы до белых костяшек сжимают целый затылок и переносицу, а зубы мелко клацают друг о друга, всё ещё помня глухой хруст проломленной стали в черепе.";
+        return L(
+          "Шею и лобную кость сводит резкой судорогой: пальцы до белых костяшек сжимают целый затылок и переносицу, а зубы мелко клацают друг о друга, всё ещё помня глухой хруст проломленной стали в черепе.",
+          "A violent spasm locks my neck and brow: white-knuckled fingers grip my intact skull and bridge of my nose while my teeth chatter uncontrollably, still remembering the wet crunch of steel splitting bone."
+        );
       case "stab_wound":
-        return "Ладонь рефлекторно зажимает целое подреберье — мышцы под курткой каменным узлом сведены вокруг клинка, которого там больше нет, а спину прошибает ледяной испариной.";
+        return L(
+          "Ладонь рефлекторно зажимает целое подреберье — мышцы под курткой каменным узлом сведены вокруг клинка, которого там больше нет, а спину прошибает ледяной испариной.",
+          "My palm slams reflexively over my intact ribs — the muscles beneath my coat knotted like stone around a blade that is no longer there, icy sweat drenching my spine."
+        );
       case "drowning":
-        return "Лёгкие раздирает резким спазмом: меня сгибает пополам в сухом надсадном кашле, будто трахея и носоглотка до сих пор забиты ледяной речной тиной и чёрной водой.";
+        return L(
+          "Лёгкие раздирает резким спазмом: меня сгибает пополам в сухом надсадном кашле, будто трахея и носоглотка до сих пор забиты ледяной речной тиной и чёрной водой.",
+          "A violent spasm tears through my lungs: I double over in a dry, wrenching cough, as if my windpipe and sinuses were still choked with freezing river silt and black water."
+        );
       case "bear_trap":
-        return "Изуродованную голень сводит дикой судорогой: челюсти стального капкана снова впиваются в живую кость, а под рёбрами и в плече всё ещё печёт фантомный жар только что вошедшего свинца.";
+        return L(
+          "Изуродованную голень сводит дикой судорогой: челюсти стального капкана снова впиваются в живую кость, а под рёбрами и в плече всё ещё печёт фантомный жар только что вошедшего свинца.",
+          "A ferocious cramp seizes my shin as phantom steel jaws bite straight into living bone all over again, while phantom lead still burns beneath my ribs and shoulder."
+        );
       case "strangle":
-        return "Я с хриплым свистом втягиваю воздух сквозь неповреждённую гортань и судорожно оттягиваю воротник двумя пальцами — на кадыке всё ещё отчётливо горит фантомная мёртвая хватка.";
+        return L(
+          "Я с хриплым свистом втягиваю воздух сквозь неповреждённую гортань и судорожно оттягиваю воротник двумя пальцами — на кадыке всё ещё отчётливо горит фантомная мёртвая хватка.",
+          "I suck air with a rasping whistle through an unbroken windpipe, two trembling fingers yanking at my collar — a phantom death-grip still burning distinctly around my throat."
+        );
       case "withdrawal":
       case "torture":
-        return "Выкрученные суставы бьёт крупная неудержимая дрожь, а во рту стоит густой медный привкус только что прокушенного в судорогах языка и разодранной шеи.";
+        return L(
+          "Выкрученные суставы бьёт крупная неудержимая дрожь, а во рту стоит густой медный привкус только что прокушенного в судорогах языка и разодранной шеи.",
+          "Violent tremors wrack my wrenched joints, and my mouth is thick with the coppery taste of a tongue bitten through in convulsions."
+        );
       case "suicide":
-        return "В правом виске и под самой челюстью тонко, противно звенит натянутая струна, а указательный палец правой руки всё ещё мелко, предательски подёргивается сам по себе — мышечная память помнит сухой срыв спускового крючка.";
+        return L(
+          "В правом виске и под самой челюстью тонко, противно звенит натянутая струна, а указательный палец правой руки всё ещё мелко, предательски подёргивается сам по себе — мышечная память помнит сухой срыв спускового крючка.",
+          "A taut wire hums sickeningly inside my right temple and under my jaw, while my right index finger twitches on its own — muscle memory still feeling the dry break of the trigger."
+        );
       case "gunshot":
       default:
-        return "Под грудиной и во лбу тупо пульсирует фантомная свинцовая дыра: я судорожно вожу онемевшими ладонями по рёбрам и лицу, хватая ртом сырой воздух и не находя на ткани ни капли крови.";
+        return L(
+          "Под грудиной и во лбу тупо пульсирует фантомная свинцовая дыра: я судорожно вожу онемевшими ладонями по рёбрам и лицу, хватая ртом сырой воздух и не находя на ткани ни капли крови.",
+          "A phantom bullet hole throbs dully beneath my sternum and forehead: I drag numb palms frantically across my ribs and face, gulping damp air and finding not a single drop of blood on the fabric."
+        );
     }
   }
 
@@ -1037,28 +1148,51 @@
     const hasTom = !isLoneCabinWake && (cast.includes("tom") || cast.includes("tom_cold"));
 
     if (deaths <= 1) {
-      return "Дыхание рвётся короткими всхлипами, сердце колотится где-то в самом горле: «Погоди… я же умер. Только что всё оборвалось — какого чёрта я снова здесь, живой и целый?!»";
+      return L(
+        "Дыхание рвётся короткими всхлипами, сердце колотится где-то в самом горле: «Погоди… я же умер. Только что всё оборвалось — какого чёрта я снова здесь, живой и целый?!»",
+        "My breath tears out in ragged gasps, my heart hammering right in my throat: 'Wait… I died. Everything just cut off — how the hell am I back here, alive and in one piece?!'"
+      );
     }
     if (deaths <= 4) {
       if (isLoneCabinWake) {
-        return "Я тяжело, со свистом перевожу дух на жёсткой лежанке под бревенчатым потолком избы: во рту горчит желчью, а за деревянной дверью в сенях уже знакомо поскрипывают чужие шаги.";
+        return L(
+          "Я тяжело, со свистом перевожу дух на жёсткой лежанке под бревенчатым потолком избы: во рту горчит желчью, а за деревянной дверью в сенях уже знакомо поскрипывают чужие шаги.",
+          "I drag in a heavy, wheezing breath on the hard cot beneath the log ceiling of the cabin: bile stings my mouth, and beyond the wooden door, familiar footsteps are already creaking across the entryway."
+        );
       }
       if (hasSquad) {
-        return "Тяжёлая одышка никак не унимается, во рту горчит желчью — и страшнее всего видеть, как парни рядом буднично переговариваются и возятся со снаряжением, даже не подозревая, как секунду назад я захлёбывался собственной кровью.";
+        return L(
+          "Тяжёлая одышка никак не унимается, во рту горчит желчью — и страшнее всего видеть, как парни рядом буднично переговариваются и возятся со снаряжением, даже не подозревая, как секунду назад я захлёбывался собственной кровью.",
+          "My ragged panting refuses to subside, bile bitter on my tongue — and worst of all is watching the guys casually chatting and fussing with their gear right beside me, completely oblivious that a second ago I was choking on my own blood."
+        );
       }
       if (hasPelei) {
-        return "Грудь тяжело вздымается, к горлу подступает горькая дурнота: Пелей рядом моргает как ни в чём не бывало и ничего не помнит, пока у меня перед глазами всё ещё стоит наша предыдущая смерть.";
+        return L(
+          "Грудь тяжело вздымается, к горлу подступает горькая дурнота: Пелей рядом моргает как ни в чём не бывало и ничего не помнит, пока у меня перед глазами всё ещё стоит наша предыдущая смерть.",
+          "My chest heaves and bitter nausea rises in my throat: beside me, Pelei blinks as if nothing happened, remembering none of it while our previous death still burns behind my eyelids."
+        );
       }
       if (hasTom) {
-        return "Сквозь глухую одышку и горечь во рту пробивает ледяная жуть: человек, который только что буднично забрал мою жизнь, снова смотрит на меня чистыми, ничего не помнящими глазами.";
+        return L(
+          "Сквозь глухую одышку и горечь во рту пробивает ледяная жуть: человек, который только что буднично забрал мою жизнь, снова смотрит на меня чистыми, ничего не помнящими глазами.",
+          "Icy dread cuts through my gasping breath and the bile in my mouth: the man who just casually took my life is looking at me again with clean, unremembering eyes."
+        );
       }
-      return "Я тяжело, со свистом перевожу дух, сглатывая горькую слюну: мир вокруг равнодушно откатился на исходную отметку, стерев мою агонию без следа для всех, кроме моей собственной памяти.";
+      return L(
+        "Я тяжело, со свистом перевожу дух, сглатывая горькую слюну: мир вокруг равнодушно откатился на исходную отметку, стерев мою агонию без следа для всех, кроме моей собственной памяти.",
+        "I struggle to catch my breath, swallowing bitter saliva: the world has indifferently rewound to the mark, erasing every trace of my agony from everyone except my own memory."
+      );
     }
-    // 5+ deaths: cold dissociation & mechanical cataloging
     if (hasSquad || hasPelei || hasTom) {
-      return "Ни паники, ни крика больше нет — только глухое ледяное оцепенение. За три секунды механически выравниваю дыхание и фиксирую расстановку: они ничего не помнят, руки целы, время пошло заново.";
+      return L(
+        "Ни паники, ни крика больше нет — только глухое ледяное оцепенение. За три секунды механически выравниваю дыхание и фиксирую расстановку: они ничего не помнят, руки целы, время пошло заново.",
+        "No panic, no scream left — only a dead, glacial numbness. In three seconds I mechanically steady my breathing and log the board: they remember nothing, my hands are whole, the clock is running again."
+      );
     }
-    return "Внутри стоит глухое ледяное оцепенение человека, которого убили слишком много раз: я механически разжимаю пальцы, сверяю точку отката и не трачу на страх ни одного лишнего вдоха.";
+    return L(
+      "Внутри стоит глухое ледяное оцепенение человека, которого убили слишком много раз: я механически разжимаю пальцы, сверяю точку отката и не трачу на страх ни одного лишнего вдоха.",
+      "Inside sits the glacial numbness of a man who has been killed too many times: I mechanically unclench my fingers, verify the reset point, and waste not a single breath on fear."
+    );
   }
 
   function makeSynthBeat(rawText, speaker = "", emotion = "", bg = "") {
@@ -1095,17 +1229,23 @@
     }
 
     const out = beatsSrc.map((b, i) => {
-      let txt = (b.text || "").replace(/\*{5,}/g, state.name).trim();
+      const rawBeatText = (isEn() && b.text_en) ? b.text_en : (b.text || "");
+      let txt = rawBeatText.replace(/\*{5,}/g, getPlayerCallsign()).trim();
 
       // Escalating willpower suppression in b5e3483758baee06 (Block 3.1)
       if (node.id === "b5e3483758baee06" && state.basementRefusals >= 2 && i === 1) {
-        txt = "Сустав хрустит от спазма — пальцы больше не слушают приказов мозга и сами сгребают рассыпанные по железу белые колёса.";
+        txt = L(
+          "Сустав хрустит от спазма — пальцы больше не слушают приказов мозга и сами сгребают рассыпанные по железу белые колёса.",
+          "My knuckle pops with a spasm — my fingers stop obeying my brain altogether and scoop up the white pills scattered across the cold metal on their own."
+        );
       }
 
       const clsAttr = b.cutoff ? ` class="agony-cutoff"` : "";
       let html = `<p${clsAttr}>${escapeAndBold(txt)}</p>`;
       if (i === 0 && node.ending) {
-        html = `<div class="ending-header">Финал [${node.ending.code}] — ${node.ending.title}</div>` + html;
+        const endTitle = (isEn() && node.ending.title_en) ? node.ending.title_en : node.ending.title;
+        const endPrefix = L("Финал", "Ending");
+        html = `<div class="ending-header">${endPrefix} [${node.ending.code}] — ${endTitle}</div>` + html;
       }
       return {
         html,
@@ -1132,17 +1272,22 @@
       }
       out.unshift(traumaBeat, countBeat);
 
-      // Author's original detail from Оператор_backup.canvas when waking up in Tom's cabin after dying to him!
       if (node.id === "2c0e88e012f95a28" && (state.diedToTom || state.deaths >= 2)) {
         out.push(
           makeSynthBeat(
-            "При виде его знакомого лица меня непроизвольно бьёт такая крупная дрожь, что я вжимаюсь спиной в деревянную стенку у лежанки — прямо на меня чистыми, ничего не помнящими глазами смотрит человек, который только что забрал мою жизнь.",
+            L(
+              "При виде его знакомого лица меня непроизвольно бьёт такая крупная дрожь, что я вжимаюсь спиной в деревянную стенку у лежанки — прямо на меня чистыми, ничего не помнящими глазами смотрит человек, который только что забрал мою жизнь.",
+              "At the sight of his familiar face, a violent shudder slams my back against the log wall beside the cot — staring straight at me with clear, unremembering eyes is the man who just took my life."
+            ),
             "",
             "",
             "cabin"
           ),
           makeSynthBeat(
-            "— Эй, тише-тише, чего так шарахнулся? Вон как тебя колотит после ледяной воды — это речной озноб выходит, не бойся, свои здесь…",
+            L(
+              "— Эй, тише-тише, чего так шарахнулся? Вон как тебя колотит после ледяной воды — это речной озноб выходит, не бойся, свои здесь…",
+              "\"Hey, easy, easy — why'd you flinch like that? Look how hard you're shaking from that icy water — it's just the river chill coming out. Don't be scared, you're among friends here…\""
+            ),
             "tom",
             "tom",
             "cabin"
@@ -1153,14 +1298,20 @@
 
     // Block 2.2: Sadism / Callousness inner-monologue flavor on brutal nodes
     if (state.sadism && (node.id === "8afa36774f5b56de" || node.id === "6f2754a3cf4fa0e8")) {
-      out.push(makeSynthBeat("Пульс даже не частит. Странно, как быстро чужие судороги перестают вызывать хоть какое-то отвращение."));
+      out.push(makeSynthBeat(L(
+        "Пульс даже не частит. Странно, как быстро чужие судороги перестают вызывать хоть какое-то отвращение.",
+        "My pulse doesn't even quicken. Funny how fast another person's death spasms stop stirring even a flicker of revulsion."
+      )));
     }
 
     // Diegetic awakening thought on first loop return (474f1cd1757fee6d)
     if (node.id === "474f1cd1757fee6d" && state.deaths === 1) {
       out.push(
         makeSynthBeat(
-          "Ладонь сама касается кобуры: если смерть возвращает меня назад, значит в безвыходном углу всегда можно оборвать смену одним выстрелом — пусть даже крыша от этого поедет быстрее."
+          L(
+            "Ладонь сама касается кобуры: если смерть возвращает меня назад, значит в безвыходном углу всегда можно оборвать смену одним выстрелом — пусть даже крыша от этого поедет быстрее.",
+            "My palm brushes my holster on its own: if death throws me back, then in a dead-end corner I can always cut a shift short with a single bullet — even if it fractures my mind faster."
+          )
         )
       );
     }
@@ -1444,7 +1595,7 @@
     if (!eff.prompt_name && !eff.card_game && !eff.pill_mnoska && !currentNode.ending) {
       const validChoices = currentNode.choices.filter((ch) => checkCondition(ch.cond));
       const list = validChoices.length > 0 ? validChoices : currentNode.choices.slice(0, 1);
-      if (list.length === 1 && list[0].label === "Далее" && !eff.is_death) {
+      if (list.length === 1 && (list[0].label === "Далее" || list[0].label_en === "Continue") && !eff.is_death) {
         goToNode(list[0].to, list[0].effects);
         return;
       }
@@ -1540,7 +1691,7 @@
       elStory.innerHTML = "";
       elNpcName.classList.add("hidden");
       setBackground(initBg, initCg, true);
-      showShiftBanner(state.shift, "Возврат через смерть", () => {
+      showShiftBanner(state.shift, L("Возврат через смерть", "Return by Death"), () => {
         showBeat(0);
       });
       return;
@@ -1592,11 +1743,12 @@
     // 1. Callsign input prompt
     if (node.effects && node.effects.prompt_name) {
       elWidget.classList.remove("hidden");
+      const isDefaultName = !state.name || state.name === "Оператор" || state.name === "Operator";
       elWidget.innerHTML = `
-        <div class="widget-caption">Журнал учёта личного состава — назови имя или позывной:</div>
+        <div class="widget-caption">${L("Журнал учёта личного состава — назови имя или позывной:", "Personnel Roster — state your name or callsign:")}</div>
         <div class="name-input-row">
-          <input id="callsign-input" type="text" maxlength="18" placeholder="Оператор" value="${state.name === "Оператор" ? "" : state.name}" />
-          <button id="callsign-ok" class="choice-btn" type="button">Расписаться в журнале</button>
+          <input id="callsign-input" type="text" maxlength="18" placeholder="${L("Оператор", "Operator")}" value="${isDefaultName ? "" : state.name}" />
+          <button id="callsign-ok" class="choice-btn" type="button">${L("Расписаться в журнале", "Sign the Roster")}</button>
         </div>
       `;
       const inp = document.getElementById("callsign-input");
@@ -1640,7 +1792,7 @@
       const restartBtn = document.createElement("button");
       restartBtn.type = "button";
       restartBtn.className = "choice-btn loop-choice";
-      restartBtn.textContent = "Начать новую смену";
+      restartBtn.textContent = L("Начать новую смену", "Start a New Shift");
       restartBtn.onclick = () => {
         window.SFX.loopShift();
         startNewGame();
@@ -1649,13 +1801,13 @@
       const archiveBtn = document.createElement("button");
       archiveBtn.type = "button";
       archiveBtn.className = "choice-btn";
-      archiveBtn.textContent = "Открытые концовки";
+      archiveBtn.textContent = L("Открытые концовки", "Unlocked Endings");
       archiveBtn.onclick = () => openEndingsModal();
 
       const titleBtn = document.createElement("button");
       titleBtn.type = "button";
       titleBtn.className = "choice-btn";
-      titleBtn.textContent = "В главное меню";
+      titleBtn.textContent = L("В главное меню", "Main Menu");
       titleBtn.onclick = () => showTitleScreen();
 
       elChoices.appendChild(restartBtn);
@@ -1671,18 +1823,19 @@
       btn.type = "button";
       const isLoopJump =
         (node.effects && node.effects.is_death) ||
-        (CHECKPOINT_HUBS.has(ch.to) && ch.label.includes("смен"));
+        (CHECKPOINT_HUBS.has(ch.to) && (ch.label.includes("смен") || (ch.label_en && /shift/i.test(ch.label_en))));
       btn.className = "choice-btn" + (isLoopJump ? " loop-choice" : "");
-      btn.textContent = ch.label.replace(/\s*\[ПЕТЛЯ\]/g, "");
+      const rawChoiceLabel = (isEn() && ch.label_en) ? ch.label_en : ch.label;
+      btn.textContent = rawChoiceLabel.replace(/\s*\[(?:ПЕТЛЯ|LOOP)\]/gi, "");
 
       // Block 3.1: Willpower suppression degradation on refusing Kampo's post-surgery pills
       if (node.id === "d58f4384f0bec32d" && ch.to === "b5e3483758baee06") {
         const refs = state.basementRefusals || 0;
         if (refs === 1) {
-          btn.textContent = "Не… не принимать… [пальцы сводит]";
+          btn.textContent = L("Не… не принимать… [пальцы сводит]", "Don't… don't take them… [fingers cramping]");
           btn.classList.add("degraded-1");
         } else if (refs >= 2) {
-          btn.textContent = "Не принимать [ТЕЛО НЕ СЛУШАЕТСЯ]";
+          btn.textContent = L("Не принимать [ТЕЛО НЕ СЛУШАЕТСЯ]", "Refuse [BODY WON'T OBEY]");
           btn.classList.add("degraded-locked");
           btn.disabled = true;
         }
@@ -1700,7 +1853,7 @@
     });
   }
 
-  // Block 2.3: Multi-step Barracks Card Game with live spoken replies & interactive card play
+  // Block 2.3: Multi-step Barracks Card Game with live spoken replies & interactive card play (Bilingual)
   function renderCardGameWidget(node) {
     const setTableLine = (speaker, emo, line) => {
       renderStageCast(["filin", "seryi", "fara"], speaker, line, emo);
@@ -1708,35 +1861,47 @@
       appendToBacklog(speaker, line);
     };
 
-    setTableLine("seryi", "seryi", "— Ну, а тебя каким ветром сюда прибило, малой? Тоже за длинным рублём или от кого бежишь?");
+    setTableLine("seryi", "seryi", L(
+      "— Ну, а тебя каким ветром сюда прибило, малой? Тоже за длинным рублём или от кого бежишь?",
+      "\"So what wind blew you out here, kid? Chasing the fat payout too, or running from somebody?\""
+    ));
     elChoices.innerHTML = "";
 
     const startCardRound = () => {
       elChoices.innerHTML = "";
       const plays = [
         {
-          lbl: "Пойти с козырного туза прямо под Серого",
+          lbl: L("Пойти с козырного туза прямо под Серого", "Lead with the trump ace straight at Seryi"),
           place: 1,
           bonus: 2,
           speaker: "seryi",
           emo: "seryi_laugh",
-          reply: "— Ах ты ж жук! Чисто срезал! — Серый с хохотом хлопает ладонью по ящику: я выхожу из кона первым, обходя и его, и Филина, а растерянный Фара снова остаётся с полной горстью погон.",
+          reply: L(
+            "— Ах ты ж жук! Чисто срезал! — Серый с хохотом хлопает ладонью по ящику: я выхожу из кона первым, обходя и его, и Филина, а растерянный Фара снова остаётся с полной горстью погон.",
+            "\"You slick bastard! Cut me clean!\" Seryi barks a laugh and slaps his palm down on the ammo crate: I clear my hand first ahead of both him and Filin, leaving a flustered Fara stuck holding the deck again."
+          ),
         },
         {
-          lbl: "Придержать старшую масть и сыграть осторожно",
+          lbl: L("Придержать старшую масть и сыграть осторожно", "Hold your high suit back and play cautiously"),
           place: 2,
           bonus: 1,
           speaker: "filin",
           emo: "filin_smirk",
-          reply: "— Башка варит, не жадничаешь, — коротко роняет Филин. Серый закрывает кон первым, я сбрасываю карты вторым, а Фара опять безнадёжно путает бубны с червями.",
+          reply: L(
+            "— Башка варит, не жадничаешь, — коротко роняет Филин. Серый закрывает кон первым, я сбрасываю карты вторым, а Фара опять безнадёжно путает бубны с червями.",
+            "\"Got a head on your shoulders — you don't get greedy,\" Filin mutters. Seryi goes out first, I shed my last cards second, and Fara hopelessly mixes up diamonds and hearts again."
+          ),
         },
         {
-          lbl: "Сбросить мелкую пару наугад под Фару",
+          lbl: L("Сбросить мелкую пару наугад под Фару", "Toss a low pair blindly toward Fara"),
           place: 3,
           bonus: 0,
           speaker: "fara",
           emo: "fara_smile",
-          reply: "— Эх, опять все карты мне в руки ушли! — виновато улыбается Фара, собирая колоду. Я еле отбиваюсь третьим — от дураков спас только он.",
+          reply: L(
+            "— Эх, опять все карты мне в руки ушли! — виновато улыбается Фара, собирая колоду. Я еле отбиваюсь третьим — от дураков спас только он.",
+            "\"Aw man, stuck with the whole pile again!\" Fara grins sheepishly as he gathers the deck. I barely scrape out in third — he's the only reason I didn't lose."
+          ),
         },
       ];
 
@@ -1756,7 +1921,10 @@
           const finishBtn = document.createElement("button");
           finishBtn.type = "button";
           finishBtn.className = "choice-btn";
-          finishBtn.textContent = "Подняться из-за стола и заступить в ночной наряд";
+          finishBtn.textContent = L(
+            "Подняться из-за стола и заступить в ночной наряд",
+            "Step away from the crate and report for night watch"
+          );
           finishBtn.onmouseenter = () => window.SFX.hover();
           finishBtn.onclick = () => {
             window.SFX.choice();
@@ -1770,18 +1938,30 @@
 
     [
       {
-        lbl: "Рассказать честно про долги стариков и выбитые двери",
+        lbl: L(
+          "Рассказать честно про долги стариков и выбитые двери",
+          "Tell the truth about your parents' debts and kicked-in doors"
+        ),
         openUp: true,
         speaker: "seryi",
         emo: "seryi_grim",
-        reply: "— Паршивая петля, малой… — мрачнеет Серый, а Филин молча кивает из тени: «Тут полвзвода за чужие долги расплачивается. Держись своих — целее будешь. Ладно, разбирай карты».",
+        reply: L(
+          "— Паршивая петля, малой… — мрачнеет Серый, а Филин молча кивает из тени: «Тут полвзвода за чужие долги расплачивается. Держись своих — целее будешь. Ладно, разбирай карты».",
+          "\"Rotten noose, kid…\" Seryi's face darkens while Filin gives a quiet nod from the shadows: \"Half the platoon's here paying off someone else's blood money. Stick close to your own and you'll stay in one piece. Come on, pick up your cards.\""
+        ),
       },
       {
-        lbl: "Пожать плечами: «За деньгами приехал, как и все»",
+        lbl: L(
+          "Пожать плечами: «За деньгами приехал, как и все»",
+          "Shrug: \"Came for the pay, same as everyone\""
+        ),
         openUp: false,
         speaker: "seryi",
         emo: "seryi",
-        reply: "— Ну, дело хозяйское, в душу лезть не стану, — хмыкает Серый, раскидывая по ящику по шесть засаленных карт. — Гляди в козыри.",
+        reply: L(
+          "— Ну, дело хозяйское, в душу лезть не стану, — хмыкает Серый, раскидывая по ящику по шесть засаленных карт. — Гляди в козыри.",
+          "\"Fair enough, none of my business,\" Seryi grunts, dealing six greasy cards apiece across the crate. \"Watch the trump suit.\""
+        ),
       },
     ].forEach((opt) => {
       const b = document.createElement("button");
@@ -1802,18 +1982,32 @@
   }
 
   function renderPillMnoskaWidget() {
-    const OVERRIDES = [
-      "ТЫ НЕ ДОСТОИН ВЫБИРАТЬ",
-      "КТО ТЕБЯ СПРАШИВАЛ?",
-      "РУКИ БОЛЬШЕ НЕ ТВОИ",
-      "ДОЗА УЖЕ РЕШИЛА ЗА ТЕБЯ",
-      "НЕТ НИКАКОГО «Я»",
-    ];
-    const FAKE_ROUNDS = [
-      ["Выплюнуть таблетки в раковину", "Позвать на помощь", "Вдохнуть глубже и уснуть"],
-      ["Вспомнить лицо матери", "Выйти на свежий воздух", "Сорвать швы на животе"],
-      ["Остановиться", "Не открывать дверь в баню", "Проснуться"],
-    ];
+    const OVERRIDES = isEn()
+      ? [
+          "YOU DON'T GET TO CHOOSE",
+          "WHO ASKED YOU?",
+          "YOUR HANDS AREN'T YOURS ANYMORE",
+          "THE DOSE ALREADY DECIDED FOR YOU",
+          "THERE IS NO 'I'",
+        ]
+      : [
+          "ТЫ НЕ ДОСТОИН ВЫБИРАТЬ",
+          "КТО ТЕБЯ СПРАШИВАЛ?",
+          "РУКИ БОЛЬШЕ НЕ ТВОИ",
+          "ДОЗА УЖЕ РЕШИЛА ЗА ТЕБЯ",
+          "НЕТ НИКАКОГО «Я»",
+        ];
+    const FAKE_ROUNDS = isEn()
+      ? [
+          ["Spit the pills into the sink", "Call for help", "Breathe deeper and fall asleep"],
+          ["Remember your mother's face", "Step out into the fresh air", "Rip the stitches on your stomach"],
+          ["Stop", "Do not open the bathhouse door", "Wake up"],
+        ]
+      : [
+          ["Выплюнуть таблетки в раковину", "Позвать на помощь", "Вдохнуть глубже и уснуть"],
+          ["Вспомнить лицо матери", "Выйти на свежий воздух", "Сорвать швы на животе"],
+          ["Остановиться", "Не открывать дверь в баню", "Проснуться"],
+        ];
     let round = 0;
 
     const showRound = () => {
@@ -1843,7 +2037,7 @@
     showRound();
   }
 
-  // Interactive Mid-Conversation «Застрелиться» NPC Reaction & Interruption
+  // Interactive Mid-Conversation «Shoot Yourself / Застрелиться» NPC Reaction & Interruption (Bilingual)
   const GUN_AIM_REACTIONS = {
     seryi: {
       emo: "seryi_shout",
@@ -1852,7 +2046,12 @@
         "— Эй, малой, ты чего творишь?! А ну убери ствол от башки, слышишь меня?!",
         "— Ты совсем тронулся?! Опусти железо, дурень, не смей дурить!",
       ],
+      linesEn: [
+        "\"Hey, kid, what the hell are you doing?! Get that barrel away from your head, you hear me?!\"",
+        "\"Have you lost your goddamn mind?! Lower the iron, you idiot, don't do anything stupid!\"",
+      ],
       relief: "— Твою мать… Убрал? Ещё раз так дёрнешься — сам затвор скручу.",
+      reliefEn: "\"Jesus Christ… Lowered it? Twitch like that one more time and I'll strip the bolt myself.\"",
     },
     fara: {
       emo: "fara_shock",
@@ -1861,7 +2060,12 @@
         "— Брат, стой, ты что делаешь?! Не надо, убери пистолет, прошу тебя!",
         "— Эй, постой! Ты чего задумал?! Опусти руку, не делай этого!",
       ],
+      linesEn: [
+        "\"Man, stop — what are you doing?! Please don't, take the gun away from your head!\"",
+        "\"Hey, wait! What are you thinking?! Lower your hand, please don't do this!\"",
+      ],
       relief: "— Господи… Не пугай так, у меня аж руки затряслись…",
+      reliefEn: "\"Oh God… Don't scare me like that, my whole hands are shaking…\"",
     },
     filin: {
       emo: "filin_shock",
@@ -1870,7 +2074,12 @@
         "— Стой. Ты чего делаешь? Медленно убери ствол от виска.",
         "— Не дури. Палец со скобы убери — прямо сейчас.",
       ],
+      linesEn: [
+        "\"Freeze. What are you doing? Take the barrel away from your temple. Slowly.\"",
+        "\"Don't be an idiot. Finger off the trigger guard — right now.\"",
+      ],
       relief: "— Выдохни. Живым отсюда ещё успеешь не выйти.",
+      reliefEn: "\"Exhale. You'll have plenty of chances to die out here without rushing it.\"",
     },
     pelei: {
       emo: "pelei_panic",
@@ -1879,7 +2088,12 @@
         "— Ты что… ты что делаешь?! Стой, не смей! Не оставляй меня тут одного!",
         "— Господи, убери пистолет от головы! Ты с ума сошёл?! Что ты творишь?!",
       ],
+      linesEn: [
+        "\"What… what are you doing?! Stop, don't you dare! Don't leave me out here alone!\"",
+        "\"Oh God, get that gun away from your head! Have you gone insane?! What are you doing?!\"",
+      ],
       relief: "— Блядь… не делай так больше, я чуть не поседел…",
+      reliefEn: "\"Fuck… never do that again, my heart nearly stopped…\"",
     },
     kampo: {
       emo: "kampo_manic",
@@ -1888,7 +2102,12 @@
         "— О как… Что ты делаешь? Решил проверить, что там за порогом, без моей анестезии?",
         "— Надо же, какая спешка. Ну же — или палец на спуске всё-таки дрогнет?",
       ],
+      linesEn: [
+        "\"Well now… What's this? Decided to peek beyond the threshold without my anesthesia?\"",
+        "\"My, what a hurry. Go on then — or is that finger on the trigger going to flinch after all?\"",
+      ],
       relief: "— Передумал? Жаль. А глаза на секунду стали совсем живые.",
+      reliefEn: "\"Changed your mind? Pity. For a second there, your eyes looked genuinely alive.\"",
     },
     tom: {
       emo: "tom_sad",
@@ -1897,7 +2116,12 @@
         "— Эй, постой, приятель, ты что делаешь?! Опусти ствол, мы же просто разговариваем!",
         "— Тише, тише! Убери железо от виска — зачем же так сразу?",
       ],
+      linesEn: [
+        "\"Hey, easy there, pal — what are you doing?! Lower the gun, we're just talking!\"",
+        "\"Whoa, steady! Take the iron off your temple — why rush like that?\"",
+      ],
       relief: "— Вот и славно. Оружием махать — последнее дело.",
+      reliefEn: "\"There we go. Waving iron around is the last thing anybody needs.\"",
     },
     tom_cold: {
       emo: "tom_smirk",
@@ -1906,7 +2130,12 @@
         "— Что ты делаешь? Сам себе трибунал решил выписать? Валяй, казённый патрон сэкономишь.",
         "— Ну давай, не тяни. Одним дезертиром меньше возиться.",
       ],
+      linesEn: [
+        "\"What's that? Writing your own court-martial? Go right ahead — you'll save me a bullet.\"",
+        "\"Well, don't drag it out. One less deserter on my hands.\"",
+      ],
       relief: "— Кишка тонка. Я так и думал.",
+      reliefEn: "\"No guts. Just what I thought.\"",
     },
     lieutenant: {
       emo: "lieutenant_shout",
@@ -1915,7 +2144,12 @@
         "— Солдат, ты что творишь?! Отставить! Немедленно убрать оружие от головы!",
         "— С ума сошёл?! Оружие к осмотру на стол — это приказ!",
       ],
+      linesEn: [
+        "\"Soldier, what the hell are you doing?! Belay that! Weapon away from your head immediately!\"",
+        "\"Out of your mind?! Sidearm on the table for inspection — that's an order!\"",
+      ],
       relief: "— Предохранитель на место. Ещё одна такая выходка — пойдёшь под арест.",
+      reliefEn: "\"Safety on. Pull one more stunt like that and you're going straight to the stockade.\"",
     },
   };
 
@@ -1947,8 +2181,8 @@
     window.SFX.duck(false);
     if (typeof window.SFX.stopGunBreath === "function") window.SFX.stopGunBreath();
     btnShootSelf.classList.remove("armed");
-    btnShootSelf.textContent = "Застрелиться";
-    btnLookSelf.textContent = "Посмотреть на себя";
+    btnShootSelf.textContent = L("Застрелиться", "Shoot Yourself");
+    btnLookSelf.textContent = L("Посмотреть на себя", "Look at Yourself");
     updateHudShootButtonState();
 
     const witnesses = getSceneWitnesses();
@@ -1956,11 +2190,12 @@
 
     if (showReliefBeat && reactor && GUN_AIM_REACTIONS[reactor] && !wasChoiceOpenBeforeGun) {
       const rInfo = GUN_AIM_REACTIONS[reactor];
+      const reliefTxt = isEn() ? rInfo.reliefEn : rInfo.relief;
       renderStageCast(witnesses, reactor, "", "");
       elNpcName.textContent = getCharDisplayName(reactor);
       elNpcName.classList.remove("hidden");
       isTyping = false;
-      fullCurrentHtml = `<p>${escapeAndBold(rInfo.relief)}</p>`;
+      fullCurrentHtml = `<p>${escapeAndBold(reliefTxt)}</p>`;
       elStory.innerHTML = fullCurrentHtml;
       elNextInd.classList.remove("hidden");
       beatIdx = Math.max(-1, beatIdx - 1);
@@ -2031,8 +2266,8 @@
       window.SFX.gunAim();
 
       btnShootSelf.classList.add("armed");
-      btnShootSelf.textContent = "Спустить курок";
-      btnLookSelf.textContent = "Опустить ствол";
+      btnShootSelf.textContent = L("Спустить курок", "Pull Trigger");
+      btnLookSelf.textContent = L("Опустить ствол", "Lower Gun");
 
       const witnesses = getSceneWitnesses();
       const reactor = pickReactingNpc(witnesses);
@@ -2052,13 +2287,17 @@
 
       if (reactor && GUN_AIM_REACTIONS[reactor]) {
         const rCfg = GUN_AIM_REACTIONS[reactor];
-        const line = rCfg.lines[Math.floor(Math.random() * rCfg.lines.length)];
+        const pool = isEn() ? rCfg.linesEn : rCfg.lines;
+        const line = pool[Math.floor(Math.random() * pool.length)];
         elNpcName.textContent = getCharDisplayName(reactor);
         elNpcName.classList.remove("hidden");
         elStory.innerHTML = `<p>${escapeAndBold(line)}</p>`;
       } else {
         elNpcName.classList.add("hidden");
-        elStory.innerHTML = `<p>Холодный дульный срез упирается под челюсть. В ушах глухо бухает собственная кровь — остаётся только дожать спуск.</p>`;
+        elStory.innerHTML = `<p>${L(
+          "Холодный дульный срез упирается под челюсть. В ушах глухо бухает собственная кровь — остаётся только дожать спуск.",
+          "The freezing muzzle presses hard beneath my jaw. My own blood hammers dully in my ears — all that's left is to squeeze the trigger."
+        )}</p>`;
       }
       elNextInd.classList.add("hidden");
       return;
@@ -2070,8 +2309,8 @@
     elApp.classList.remove("gun-drawn");
     window.SFX.duck(false);
     btnShootSelf.classList.remove("armed");
-    btnShootSelf.textContent = "Застрелиться";
-    btnLookSelf.textContent = "Посмотреть на себя";
+    btnShootSelf.textContent = L("Застрелиться", "Shoot Yourself");
+    btnLookSelf.textContent = L("Посмотреть на себя", "Look at Yourself");
     hideChoiceOverlay();
     closeAllModals();
 
@@ -2119,7 +2358,7 @@
       updateVisualSanityAndSelfModal();
       saveGame();
       currentBeats = buildBeatsForNode(hubNode);
-      showShiftBanner(state.shift, "Выстрел оборвал смену", () => {
+      showShiftBanner(state.shift, L("Выстрел оборвал смену", "Shot Cut the Shift Short"), () => {
         showBeat(0);
       });
     }, 460);
@@ -2164,7 +2403,7 @@
     body.innerHTML = "";
     const list = state.backlog || [];
     if (list.length === 0) {
-      body.innerHTML = `<div class="ending-item locked">История этой смены пока пуста.</div>`;
+      body.innerHTML = `<div class="ending-item locked">${L("История этой смены пока пуста.", "Dialogue history for this shift is empty.")}</div>`;
     } else {
       list.forEach((item) => {
         const div = document.createElement("div");
@@ -2202,18 +2441,147 @@
   }
 
   function openEndingsModal() {
-    elModalTitle.textContent = `Открытые концовки (${Object.keys(unlockedEndings).length} / ${DATA.totalEndings})`;
+    elModalTitle.textContent = isEn()
+      ? `Unlocked Endings (${Object.keys(unlockedEndings).length} / ${DATA.totalEndings})`
+      : `Открытые концовки (${Object.keys(unlockedEndings).length} / ${DATA.totalEndings})`;
     elModalBody.innerHTML = "";
     const entries = Object.values(DATA.endingsCatalog).sort((a, b) => a.code.localeCompare(b.code));
     entries.forEach((item) => {
       const isUnl = Boolean(unlockedEndings[item.code]);
       const d = document.createElement("div");
       d.className = `ending-item ${isUnl ? "unlocked" : "locked"}`;
-      d.innerHTML = `<strong>[${item.code}]</strong> — ${isUnl ? item.title : "Не открыто"}`;
+      const endTitle = (isEn() && item.title_en) ? item.title_en : item.title;
+      d.innerHTML = `<strong>[${item.code}]</strong> — ${isUnl ? endTitle : L("Не открыто", "Locked")}`;
       elModalBody.appendChild(d);
     });
     elModal.classList.remove("hidden");
   }
+
+  function applyUiLanguage() {
+    document.documentElement.lang = settings.lang;
+    document.title = isEn() ? "OPERATOR // SHIFT" : "ОПЕРАТОР // SHIFT";
+
+    const langPillText = isEn() ? "EN · RU" : "RU · EN";
+    if (btnHudLang) btnHudLang.textContent = langPillText;
+    if (btnTitleLang) btnTitleLang.textContent = langPillText;
+
+    const setTxt = (id, ru, en) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = isEn() ? en : ru;
+    };
+
+    if (!gunDrawn) {
+      btnLookSelf.textContent = L("Посмотреть на себя", "Look at Yourself");
+      btnShootSelf.textContent = L("Застрелиться", "Shoot Yourself");
+    } else {
+      btnLookSelf.textContent = L("Опустить ствол", "Lower Gun");
+      btnShootSelf.textContent = L("Спустить курок", "Pull Trigger");
+    }
+    btnHudLog.textContent = L("История", "History");
+    btnHudLog.title = L("История реплик (Колесо вверх)", "Dialogue History (Scroll Up)");
+    btnHudMenu.textContent = L("Меню [Esc]", "Menu [Esc]");
+
+    setTxt("lbl-main-title", "ОПЕРАТОР", "OPERATOR");
+    setTxt("lbl-main-subtitle", "Визуальная новелла // SHIFT", "Visual Novel // SHIFT");
+    setTxt("btn-continue", "Продолжить", "Continue");
+    setTxt("btn-new-game", "Новая игра", "New Game");
+    setTxt("btn-title-settings", "Настройки", "Settings");
+    setTxt("lbl-title-endings", "Открытые концовки", "Unlocked Endings");
+    setTxt("btn-reset-all", "Сбросить память", "Reset Memory");
+    setTxt(
+      "lbl-cw-note",
+      "18+ // Военный хоррор, жестокость, психологическое давление",
+      "18+ // War horror, graphic violence, psychological distress"
+    );
+
+    setTxt("lbl-self-sanity", "Рассудок", "Sanity");
+    setTxt("lbl-inv-title", "Снаряжение в карманах", "Items in Pockets");
+    setTxt("self-close", "Отвести взгляд", "Look Away");
+
+    setTxt("lbl-pause-title", "Пауза", "Paused");
+    setTxt("btn-pause-resume", "Продолжить", "Resume");
+    setTxt("btn-pause-log", "История реплик", "Dialogue History");
+    setTxt("btn-pause-settings", "Настройки", "Settings");
+    setTxt("btn-pause-title", "В главное меню", "Main Menu");
+
+    setTxt("lbl-log-title", "История реплик", "Dialogue History");
+    setTxt("log-close", "Закрыть [Esc]", "Close [Esc]");
+
+    setTxt("lbl-settings-title", "Настройки", "Settings");
+    setTxt("settings-close", "Закрыть [Esc]", "Close [Esc]");
+    setTxt("lbl-bgm-caption", "Громкость музыки и эмбиента:", "Music & Ambience Volume:");
+    setTxt("lbl-sfx-caption", "Громкость звуковых эффектов:", "Sound Effects Volume:");
+    setTxt("lbl-speed-caption", "Скорость печати текста:", "Text Speed:");
+    setTxt("modal-close", "Закрыть [Esc]", "Close [Esc]");
+
+    const speedLabels = {
+      slow: L("Медленно", "Slow"),
+      normal: L("Обычная", "Normal"),
+      fast: L("Быстро", "Fast"),
+      instant: L("Мгновенно", "Instant"),
+    };
+    document.querySelectorAll("#speed-btns .speed-btn").forEach((b) => {
+      if (speedLabels[b.dataset.speed]) b.textContent = speedLabels[b.dataset.speed];
+    });
+    document.querySelectorAll("#lang-btns .speed-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.lang === settings.lang);
+    });
+
+    if (state) {
+      updateVisualSanityAndSelfModal();
+    } else {
+      updateHudShootButtonState();
+    }
+
+    if (!elModal.classList.contains("hidden")) {
+      openEndingsModal();
+    }
+
+    // Re-render live beat & open choices on the fly if mid-game!
+    if (state && currentNode && elTitle.classList.contains("hidden") && !gunDrawn) {
+      const savedIdx = Math.max(0, beatIdx);
+      const wasChoices = choiceOverlayOpen;
+      currentBeats = buildBeatsForNode(currentNode);
+      const clampedIdx = Math.min(savedIdx, Math.max(0, currentBeats.length - 1));
+      if (wasChoices) {
+        openNodeChoices(currentNode);
+      } else if (currentBeats[clampedIdx]) {
+        showBeat(clampedIdx);
+        finishTyping();
+      }
+    }
+  }
+
+  function setLanguage(newLang) {
+    if (newLang !== "en" && newLang !== "ru") return;
+    settings.lang = newLang;
+    saveSettings();
+    applyUiLanguage();
+  }
+
+  function toggleLanguage() {
+    window.SFX.choice();
+    setLanguage(settings.lang === "en" ? "ru" : "en");
+  }
+
+  if (btnHudLang) {
+    btnHudLang.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleLanguage();
+    });
+  }
+  if (btnTitleLang) {
+    btnTitleLang.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleLanguage();
+    });
+  }
+  document.querySelectorAll("#lang-btns .speed-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      window.SFX.choice();
+      setLanguage(btn.dataset.lang);
+    });
+  });
 
   // Wire HUD & Pause / Settings / Backlog controls
   btnHudLog.addEventListener("click", (e) => {
@@ -2307,7 +2675,7 @@
     elNpcName.classList.add("hidden");
     elTitle.classList.add("hidden");
     elStage.classList.remove("hidden");
-    showShiftBanner(1, "Начало смены");
+    showShiftBanner(1, L("Начало смены", "Shift Begins"));
     goToNode("7a0612c86f00f110", null, true);
   }
 
@@ -2353,7 +2721,11 @@
   document.getElementById("btn-title-endings").onclick = openEndingsModal;
 
   document.getElementById("btn-reset-all").onclick = () => {
-    if (confirm("Сбросить текущее сохранение и все открытые концовки?")) {
+    const msg = L(
+      "Сбросить текущее сохранение и все открытые концовки?",
+      "Reset your current save and all unlocked endings?"
+    );
+    if (confirm(msg)) {
       localStorage.removeItem(SAVE_KEY);
       localStorage.removeItem(ENDINGS_KEY);
       localStorage.removeItem(SEEN_KEY);
@@ -2418,5 +2790,6 @@
     }
   }, true);
 
+  applyUiLanguage();
   showTitleScreen();
 })();

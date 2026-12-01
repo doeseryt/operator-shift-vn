@@ -69,7 +69,7 @@ window.SFX = (function () {
     square_pole: "nightmare",
   };
 
-  const AUDIO_VER = "25";
+  const AUDIO_VER = "26";
   const SFX_POOL = {
     paper: `assets/audio/sfx_paper.mp3?v=${AUDIO_VER}`,
     gunshot: `assets/audio/sfx_gunshot.mp3?v=${AUDIO_VER}`,
